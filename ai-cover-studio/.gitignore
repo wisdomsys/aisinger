@@ -1,0 +1,16 @@
+# AI Cover Studio
+__pycache__/
+*.py[cod]
+*.so
+.env
+*.db
+data/
+uploads/
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+node_modules/
+.DS_Store
+*.log

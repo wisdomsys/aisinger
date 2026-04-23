@@ -1,0 +1,78 @@
+# ===========================
+# AI Cover Studio - Docker Compose
+# ===========================
+# 一键部署所有服务
+# 使用方法: docker-compose up -d
+version: '3.8'
+
+services:
+  # ==================== Redis ====================
+  redis:
+    image: redis:7-alpine
+    container_name: ai-cover-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ==================== 后端 API ====================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-cover-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./data/ai_cover_studio.db
+      - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
+      - CORS_ORIGINS=["http://localhost","http://localhost:3000"]
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      # 引擎路径（挂载 AI 引擎项目）
+      - AICOVERGEN_PATH=/opt/engines/AICoverGen
+      - RVC_PATH=/opt/engines/RVC
+      - OPENVOICE_PATH=/opt/engines/OpenVoice
+    volumes:
+      - backend_data:/app/data
+      - uploads_data:/app/uploads
+      # 挂载 AI 引擎项目（需要预先克隆到本地）
+      - ./engines/AICoverGen:/opt/engines/AICoverGen:ro
+      - ./engines/RVC:/opt/engines/RVC:ro
+      - ./engines/OpenVoice:/opt/engines/OpenVoice:ro
+      # 挂载模型权重
+      - ./models:/app/models
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ==================== 前端 ====================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai-cover-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  backend_data:
+  uploads_data:
